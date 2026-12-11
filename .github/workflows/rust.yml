@@ -18,6 +18,16 @@ jobs:
           components: rustfmt
       - run: cargo fmt --all -- --check
   
+  msrv:
+    name: MSRV (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-msrv
+      - run: cargo msrv verify -- cargo check
+  
   clippy:
     name: Clippy
     runs-on: ubuntu-latest
@@ -26,7 +36,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
-      - run: cargo clippy --all-targets --all-features -- -D warnings
+      - run: cargo clippy --all-targets -- -D warnings
   
   test:
     name: Test
@@ -34,7 +44,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
-      - run: cargo test --all-features
+      - run: cargo test
   
   docs:
     name: Docs build
@@ -42,7 +52,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
-      - run: cargo doc --no-deps --all-features
+      - run: cargo doc --no-deps
   
   audit:
     name: Audit

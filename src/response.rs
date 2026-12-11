@@ -4,9 +4,9 @@ use serde_json::Value;
 
 /// Enables a [JSend](https://github.com/omniti-labs/jsend) response body to be
 /// serialised and paired with an HTTP [StatusCode], producing a complete
-/// [`http::Response`].
+/// [http::Response].
 pub trait IntoResponse {
-    /// Serialises this response to JSON and wraps it in an [`http::Response`].
+    /// Serialises this response to JSON and wraps it in an [http::Response].
     ///
     /// This serialises `self` to a JSON byte vector and builds an http
     /// response using the `http_status` this response was constructed with.
