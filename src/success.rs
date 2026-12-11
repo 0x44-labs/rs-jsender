@@ -102,7 +102,7 @@ mod tests {
     }
 
     #[test]
-    fn data_returns_none_when_absent() {
+    fn data_holds_none_when_absent() {
         let response: Response = success!(StatusCode::NO_CONTENT);
 
         // Variant must hold None when constructed without data
