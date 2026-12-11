@@ -79,7 +79,6 @@ mod fail;
 mod response;
 mod success;
 
-pub use crate::error::Error;
-pub use crate::fail::Fail;
-pub use crate::response::{IntoResponse, Status};
-pub use crate::success::Success;
+#[doc(hidden)]
+pub use crate::fail::__fail_data;
+pub use crate::response::{IntoResponse, Response, Status};
