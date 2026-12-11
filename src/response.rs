@@ -36,31 +36,48 @@ pub trait IntoResponse {
     fn http_status(&self) -> StatusCode;
 }
 
-#[derive(Serialize)]
+/// A [JSend](https://github.com/omniti-labs/jsend) response body, paired with
+/// the HTTP [StatusCode] it should be served with.
+#[derive(Debug, Serialize)]
 #[serde(tag = "status", rename_all = "lowercase")]
 pub enum Response<T = Value> {
+    /// [JSend success](https://github.com/omniti-labs/jsend#success) response.
     Success {
+        /// The data returned by the call, serialised as `null` when `None`.
         data: Option<T>,
+        /// The HTTP status code this response should be served with.
         #[serde(skip)]
         http_status: StatusCode,
     },
+    /// [JSend fail](https://github.com/omniti-labs/jsend#fail) response.
     Fail {
+        /// A JSON object describing what went wrong, typically validation
+        /// errors keyed by the offending field name.
         data: Value,
+        /// The HTTP status code this response should be served with.
         #[serde(skip)]
         http_status: StatusCode,
     },
+    /// [JSend error](https://github.com/omniti-labs/jsend#error) response.
     Error {
+        /// A user-readable message explaining what went wrong.
         message: String,
+        /// A numeric error code, omitted from serialisation when `None`.
         #[serde(skip_serializing_if = "Option::is_none")]
         code: Option<usize>,
+        /// Extra information about the error, omitted from serialisation when
+        /// `None`.
         #[serde(skip_serializing_if = "Option::is_none")]
         data: Option<Value>,
+        /// The HTTP status code this response should be served with.
         #[serde(skip)]
         http_status: StatusCode,
     },
 }
 
 impl<T> Response<T> {
+    /// Returns the JSend [Status] of this response, as determined by its
+    /// variant.
     pub fn jsend_status(&self) -> Status {
         match self {
             Response::Success { .. } => Status::Success,
@@ -80,10 +97,18 @@ impl<T: Serialize> IntoResponse for Response<T> {
     }
 }
 
+/// The status discriminator of a JSend response body, indicating whether the
+/// call was a Success, Fail, or Error.
 #[derive(Debug, PartialEq)]
 pub enum Status {
+    /// Indicates a [JSend](https://github.com/omniti-labs/jsend#success)
+    /// success response.
     Success,
+    /// Indicates a [JSend](https://github.com/omniti-labs/jsend#fail)
+    /// fail response.
     Fail,
+    /// Indicates a [JSend](https://github.com/omniti-labs/jsend#error)
+    /// error response.
     Error,
 }
 
