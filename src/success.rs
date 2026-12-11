@@ -24,3 +24,92 @@ macro_rules! success {
         }
     };
 }
+
+#[cfg(test)]
+mod tests {
+    use http::StatusCode;
+    use serde::Serialize;
+    use serde_json::{Value, from_slice, json};
+
+    use crate::{IntoResponse, Response, Status};
+
+    fn to_json<R: IntoResponse + Serialize>(response: R) -> Value {
+        let http_response = response
+            .into_response()
+            .expect("serialisation should succeed");
+        from_slice(http_response.body()).expect("body should be valid JSON")
+    }
+
+    #[test]
+    fn includes_status_and_data() {
+        let response = success!(
+            StatusCode::OK,
+            json!({
+                "title": "Touch",
+                "album": "Random Access Memories",
+                "writers": ["Daft Punk", "Julian Casablancas"],
+                "duration": 499
+            })
+        );
+        let body = to_json(response);
+
+        // Success response must report a "success" status
+        assert_eq!(body["status"], "success");
+
+        // Success response must carry the provided data verbatim
+        assert!(body.get("data").is_some());
+        assert_eq!(body["data"]["title"], "Touch");
+        assert_eq!(body["data"]["album"], "Random Access Memories");
+    }
+
+    #[test]
+    fn no_data_serialises_as_null() {
+        let response: Response = success!(StatusCode::NO_CONTENT);
+        let body = to_json(response);
+
+        // Absent data must serialise as an explicit null
+        assert!(body.get("data").is_some());
+        assert_eq!(body["data"], Value::Null);
+    }
+
+    #[test]
+    fn status_is_success() {
+        let response = success!(
+            StatusCode::OK,
+            json!({"title": "Touch", "album": "Random Access Memories",})
+        );
+
+        // JSend status must match the Success variant
+        assert_eq!(response.jsend_status(), Status::Success);
+    }
+
+    #[test]
+    fn data_holds_constructed_value() {
+        let response = success!(
+            StatusCode::OK,
+            json!({"title": "Touch", "album": "Random Access Memories",})
+        );
+
+        // Variant must hold the data the response was constructed with
+        let data = match response {
+            Response::Success { data, .. } => data,
+            _ => unreachable!(),
+        };
+        assert_eq!(
+            data,
+            Some(json!({"title": "Touch", "album": "Random Access Memories",}))
+        );
+    }
+
+    #[test]
+    fn data_returns_none_when_absent() {
+        let response: Response = success!(StatusCode::NO_CONTENT);
+
+        // Variant must hold None when constructed without data
+        let data = match response {
+            Response::Success { data, .. } => data,
+            _ => unreachable!(),
+        };
+        assert_eq!(data, None);
+    }
+}
