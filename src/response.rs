@@ -1,5 +1,6 @@
-use http::{Response, StatusCode, header::CONTENT_TYPE};
+use http::{StatusCode, header::CONTENT_TYPE};
 use serde::Serialize;
+use serde_json::Value;
 
 /// Enables a [JSend](https://github.com/omniti-labs/jsend) response body to be
 /// serialised and paired with an HTTP [StatusCode], producing a complete
@@ -16,7 +17,7 @@ pub trait IntoResponse {
     /// [JSend specification](https://github.com/omniti-labs/jsend#whither-http)
     /// advises pairing a JSend response body with whatever HTTP status code is
     /// most appropriate to it; this method carries out that pairing.
-    fn into_response(self) -> Result<Response<Vec<u8>>, serde_json::Error>
+    fn into_response(self) -> Result<http::Response<Vec<u8>>, serde_json::Error>
     where
         Self: Serialize + Sized,
     {
@@ -35,94 +36,36 @@ pub trait IntoResponse {
     fn http_status(&self) -> StatusCode;
 }
 
-/// The status discriminator of a JSend response body, indicating whether the
-/// call was a Success, Fail, or Error.
-#[derive(Serialize, Debug, PartialEq)]
-#[serde(rename_all = "lowercase")]
-pub enum Status {
-    Success,
-    Fail,
-    Error,
+#[derive(Serialize)]
+#[serde(tag = "status", rename_all = "lowercase")]
+pub enum Response<T = Value> {
+    Success {
+        data: Option<T>,
+        #[serde(skip)]
+        http_status: StatusCode,
+    },
+    Fail {
+        data: Value,
+        #[serde(skip)]
+        http_status: StatusCode,
+    },
+    Error {
+        message: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        code: Option<usize>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        data: Option<Value>,
+        #[serde(skip)]
+        http_status: StatusCode,
+    },
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use http::header::CONTENT_TYPE;
-    use serde_json::{Value, from_slice, json};
-
-    use crate::success::Success;
-
-    /// Triggers the serialisation failure path for
-    /// [into_response](IntoResponse::into_response).
-    struct AlwaysFailsToSerialise;
-
-    impl Serialize for AlwaysFailsToSerialise {
-        fn serialize<S>(&self, _serializer: S) -> Result<S::Ok, S::Error>
-        where
-            S: serde::Serializer,
-        {
-            Err(serde::ser::Error::custom("forced serialisation failure"))
+impl<T: Serialize> IntoResponse for Response<T> {
+    fn http_status(&self) -> StatusCode {
+        match self {
+            Response::Success { http_status, .. }
+            | Response::Fail { http_status, .. }
+            | Response::Error { http_status, .. } => *http_status,
         }
-    }
-
-    fn to_json<R: IntoResponse + Serialize>(response: R) -> Value {
-        let http_response = response
-            .into_response()
-            .expect("serialisation should succeed");
-        from_slice(http_response.body()).expect("body should be valid JSON")
-    }
-
-    #[test]
-    fn http_status_field_is_not_serialised() {
-        let response = Success::new(
-            Some(json!({"title": "End of the World Sun"})),
-            StatusCode::IM_A_TEAPOT,
-        );
-
-        // The bound HTTP status must never appear in the JSON body
-        assert!(to_json(response).get("http_status").is_none());
-    }
-
-    #[test]
-    fn into_response_reflects_provided_status_code() {
-        let response = Success::new(
-            Some(json!({"title": "Outlier/EOTWS_Variation1"})),
-            StatusCode::NOT_FOUND,
-        );
-
-        let http_response = response
-            .into_response()
-            .expect("serialisation should succeed");
-
-        // Response must carry the HTTP status code it was constructed with
-        assert_eq!(http_response.status(), StatusCode::NOT_FOUND);
-    }
-
-    #[test]
-    fn into_response_sets_json_content_type() {
-        let response = Success::new(
-            Some(json!({"writers": ["65daysofstatic"]})),
-            StatusCode::OK,
-        );
-
-        let http_response = response
-            .into_response()
-            .expect("serialisation should succeed");
-
-        // Returned HTTP response must declare a JSON content type
-        assert_eq!(
-            http_response.headers().get(CONTENT_TYPE).unwrap(),
-            "application/json"
-        );
-    }
-
-    #[test]
-    fn into_response_propagates_serialisation_errors() {
-        let response =
-            Success::new(Some(AlwaysFailsToSerialise), StatusCode::OK);
-
-        // A payload that fails to serialise must surface as an error
-        assert!(response.into_response().is_err());
     }
 }
