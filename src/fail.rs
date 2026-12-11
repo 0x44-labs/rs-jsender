@@ -102,6 +102,20 @@ mod tests {
     }
 
     #[test]
+    fn http_status_carries_through() {
+        let response: Response = fail!(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            [("title", "is required"), ("duration", "must be positive")],
+        );
+
+        // HTTP status must carry into http::Response
+        let http_response = response
+            .into_response()
+            .expect("serialisation should succeed");
+        assert_eq!(http_response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    }
+
+    #[test]
     fn data_holds_constructed_value() {
         let response: Response = fail!(
             StatusCode::UNPROCESSABLE_ENTITY,

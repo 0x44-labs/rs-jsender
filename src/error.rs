@@ -101,6 +101,20 @@ mod tests {
     }
 
     #[test]
+    fn http_status_carries_through() {
+        let response: Response = error!(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "playback service unreachable",
+        );
+
+        // HTTP status must carry into http::Response
+        let http_response = response
+            .into_response()
+            .expect("serialisation should succeed");
+        assert_eq!(http_response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    }
+
+    #[test]
     fn message_holds_constructed_value() {
         let response: Response = error!(
             StatusCode::INTERNAL_SERVER_ERROR,

@@ -84,6 +84,20 @@ mod tests {
     }
 
     #[test]
+    fn http_status_carries_through() {
+        let response = success!(
+            StatusCode::OK,
+            json!({"title": "Touch", "album": "Random Access Memories",})
+        );
+
+        // HTTP status must carry into http::Response
+        let http_response = response
+            .into_response()
+            .expect("serialisation should succeed");
+        assert_eq!(http_response.status(), StatusCode::OK);
+    }
+
+    #[test]
     fn data_holds_constructed_value() {
         let response = success!(
             StatusCode::OK,
