@@ -60,6 +60,16 @@ pub enum Response<T = Value> {
     },
 }
 
+impl<T> Response<T> {
+    pub fn jsend_status(&self) -> Status {
+        match self {
+            Response::Success { .. } => Status::Success,
+            Response::Fail { .. } => Status::Fail,
+            Response::Error { .. } => Status::Error,
+        }
+    }
+}
+
 impl<T: Serialize> IntoResponse for Response<T> {
     fn http_status(&self) -> StatusCode {
         match self {
@@ -68,4 +78,22 @@ impl<T: Serialize> IntoResponse for Response<T> {
             | Response::Error { http_status, .. } => *http_status,
         }
     }
+}
+
+#[derive(Debug, PartialEq)]
+pub enum Status {
+    Success,
+    Fail,
+    Error,
+}
+
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __opt {
+    () => {
+        ::core::option::Option::None
+    };
+    ($value:expr) => {
+        ::core::option::Option::Some($value)
+    };
 }
