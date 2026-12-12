@@ -88,6 +88,33 @@ impl<T> Response<T> {
             Response::Error { .. } => Status::Error,
         }
     }
+
+    /// Returns a reference to the data of a response, if present.
+    pub const fn data(&self) -> Option<&T> {
+        match self {
+            Response::Success { data, .. } => data.as_ref(),
+            Response::Fail { data, .. } => Some(data),
+            Response::Error { data, .. } => data.as_ref(),
+        }
+    }
+
+    /// Returns a reference to the message, if this response is an
+    /// [error](Response::Error) response.
+    pub const fn message(&self) -> Option<&String> {
+        match self {
+            Response::Error { message, .. } => Some(message),
+            _ => None,
+        }
+    }
+
+    /// Returns a reference to the code, if this response is an
+    /// [error](Response::Error) response, and if present.
+    pub const fn code(&self) -> Option<i64> {
+        match self {
+            Response::Error { code, .. } => *code,
+            _ => None,
+        }
+    }
 }
 
 impl<T: Serialize> IntoResponse for Response<T> {
