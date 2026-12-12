@@ -6,11 +6,11 @@ use serde_json::Value;
 /// serialised and paired with an HTTP [StatusCode], producing a complete
 /// [http::Response].
 pub trait IntoResponse {
-    /// Serialises this response to JSON and wraps it in an [http::Response].
+    /// Serialises this response as a JSON byte vector wrapped in an
+    /// [http::Response].
     ///
-    /// This serialises `self` to a JSON byte vector and builds an http
-    /// response using the `http_status` this response was constructed with.
-    /// The `Content-Type` header is set to `application/json` so callers
+    /// The HTTP status is the `http_status` this response was constructed
+    /// with. The `Content-Type` header is set to `application/json` so callers
     /// reading the raw `http::Response` know how to interpret the body.
     ///
     /// The
@@ -20,7 +20,7 @@ pub trait IntoResponse {
     ///
     /// Returns an error if the HTTP status is unknown or the body cannot be
     /// JSON serialised.
-    fn into_response(self) -> Result<http::Response<Vec<u8>>, ResponseError>
+    fn to_response(&self) -> Result<http::Response<Vec<u8>>, ResponseError>
     where
         Self: Serialize + Sized,
     {
@@ -32,6 +32,17 @@ pub trait IntoResponse {
             .header(CONTENT_TYPE, "application/json")
             .body(body)
             .expect("status code and header value are always valid"))
+    }
+
+    /// Serialises this response into a JSON byte vector wrapped in an
+    /// [http::Response], consuming this response.
+    ///
+    /// See [IntoResponse::to_response].
+    fn into_response(self) -> Result<http::Response<Vec<u8>>, ResponseError>
+    where
+        Self: Serialize + Sized,
+    {
+        self.to_response()
     }
 
     /// Returns the HTTP status code this response should be served with (given
