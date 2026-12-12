@@ -130,23 +130,23 @@ impl<T: Serialize> IntoResponse for Response<T> {
     }
 }
 
-impl<T: DeserializeOwned> Response<T> {
+impl<T: DeserializeOwned> TryFrom<http::Response<Vec<u8>>> for Response<T> {
+    type Error = ResponseError;
+
     /// Parses an [http::Response] into a
     /// [JSend](https://github.com/omniti-labs/jsend) [Response].
     ///
-    /// The JSON body of `response` is deserialised, and `http_status` is taken
+    /// The JSON body of `value` is deserialised, and `http_status` is taken
     /// from its status code.
     ///
-    /// Returns a error if the `response` body cannot be parsed.
-    pub fn from_response(
-        response: http::Response<Vec<u8>>,
-    ) -> Result<Self, serde_json::Error> {
-        let mut body: Self = serde_json::from_slice(response.body())?;
+    /// Returns a error if the `value` body cannot be parsed.
+    fn try_from(value: http::Response<Vec<u8>>) -> Result<Self, ResponseError> {
+        let mut body: Self = serde_json::from_slice(value.body())?;
         match &mut body {
             Response::Success { http_status, .. }
             | Response::Fail { http_status, .. }
             | Response::Error { http_status, .. } => {
-                *http_status = Some(response.status())
+                *http_status = Some(value.status())
             }
         }
         Ok(body)
