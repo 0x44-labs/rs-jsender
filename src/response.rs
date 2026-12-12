@@ -1,5 +1,5 @@
 use http::{StatusCode, header::CONTENT_TYPE};
-use serde::Serialize;
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::Value;
 
 /// Enables a [JSend](https://github.com/omniti-labs/jsend) response body to be
@@ -38,12 +38,14 @@ pub trait IntoResponse {
 
 /// A [JSend](https://github.com/omniti-labs/jsend) response body, paired with
 /// the HTTP [StatusCode] it should be served with.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, Deserialize)]
 #[serde(tag = "status", rename_all = "lowercase")]
+#[serde(bound(deserialize = "T: Deserialize<'de>"))]
 pub enum Response<T = Value> {
     /// [JSend success](https://github.com/omniti-labs/jsend#success) response.
     Success {
         /// The data returned by the call, serialised as `null` when `None`.
+        #[serde(deserialize_with = "Option::deserialize")]
         data: Option<T>,
         /// The HTTP status code this response should be served with.
         #[serde(skip)]
@@ -94,6 +96,29 @@ impl<T: Serialize> IntoResponse for Response<T> {
             | Response::Fail { http_status, .. }
             | Response::Error { http_status, .. } => *http_status,
         }
+    }
+}
+
+impl<T: DeserializeOwned> Response<T> {
+    /// Parses an [http::Response] into a
+    /// [JSend](https://github.com/omniti-labs/jsend) [Response].
+    ///
+    /// The JSON body of `response` is deserialised, and `http_status` is taken
+    /// from its status code.
+    ///
+    /// Returns a error if the `response` body cannot be parsed.
+    pub fn from_response(
+        response: http::Response<Vec<u8>>,
+    ) -> Result<Self, serde_json::Error> {
+        let mut body: Self = serde_json::from_slice(response.body())?;
+        match &mut body {
+            Response::Success { http_status, .. }
+            | Response::Fail { http_status, .. }
+            | Response::Error { http_status, .. } => {
+                *http_status = response.status()
+            }
+        }
+        Ok(body)
     }
 }
 
