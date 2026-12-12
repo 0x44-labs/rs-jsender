@@ -5,7 +5,7 @@ use serde_json::Value;
 /// Enables a [JSend](https://github.com/omniti-labs/jsend) response body to be
 /// serialised and paired with an HTTP [StatusCode], producing a complete
 /// [http::Response].
-pub trait IntoResponse {
+pub trait IntoHttpResponse {
     /// Serialises this response as a JSON byte vector wrapped in an
     /// [http::Response].
     ///
@@ -20,7 +20,7 @@ pub trait IntoResponse {
     ///
     /// Returns an error if the HTTP status is unknown or the body cannot be
     /// JSON serialised.
-    fn to_response(&self) -> Result<http::Response<Vec<u8>>, ResponseError>
+    fn to_http_response(&self) -> Result<http::Response<Vec<u8>>, ResponseError>
     where
         Self: Serialize + Sized,
     {
@@ -37,12 +37,14 @@ pub trait IntoResponse {
     /// Serialises this response into a JSON byte vector wrapped in an
     /// [http::Response], consuming this response.
     ///
-    /// See [IntoResponse::to_response].
-    fn into_response(self) -> Result<http::Response<Vec<u8>>, ResponseError>
+    /// See [IntoHttpResponse::to_http_response].
+    fn into_http_response(
+        self,
+    ) -> Result<http::Response<Vec<u8>>, ResponseError>
     where
         Self: Serialize + Sized,
     {
-        self.to_response()
+        self.to_http_response()
     }
 
     /// Returns the HTTP status code this response should be served with (given
@@ -131,7 +133,7 @@ impl<T> Response<T> {
     }
 }
 
-impl<T: Serialize> IntoResponse for Response<T> {
+impl<T: Serialize> IntoHttpResponse for Response<T> {
     fn http_status(&self) -> Option<StatusCode> {
         match self {
             Response::Success { http_status, .. }
