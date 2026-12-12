@@ -37,7 +37,7 @@ macro_rules! error {
 #[cfg(test)]
 mod tests {
     use http::StatusCode;
-    use serde::Serialize;
+    use serde::{Deserialize, Serialize};
     use serde_json::{Value, from_slice};
 
     use crate::{IntoResponse, Response, Status};
@@ -45,7 +45,7 @@ mod tests {
     const MESSAGE: &str = "playback service unreachable";
     const CODE: i64 = 67;
 
-    #[derive(Debug, PartialEq, Serialize)]
+    #[derive(Debug, PartialEq, Serialize, Deserialize)]
     struct Diagnostics {
         service: String,
         trace_id: String,
@@ -105,6 +105,26 @@ mod tests {
 
         // JSend status must match the Error variant
         assert_eq!(response.jsend_status(), Status::Error);
+    }
+
+    #[test]
+    fn from_response_restores_fields() {
+        let sent: Response<Diagnostics> = error!(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            MESSAGE,
+            code = CODE,
+            data = sample_data(),
+        );
+        let http_response =
+            sent.into_response().expect("serialisation should succeed");
+        let received = Response::<Diagnostics>::from_response(http_response)
+            .expect("deserialisation should succeed");
+
+        // Must restore the fields and HTTP status
+        assert_eq!(received.message().map(String::as_str), Some(MESSAGE));
+        assert_eq!(received.code(), Some(CODE));
+        assert_eq!(received.data(), Some(&sample_data()));
+        assert_eq!(received.http_status(), StatusCode::INTERNAL_SERVER_ERROR);
     }
 
     #[test]

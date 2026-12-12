@@ -28,12 +28,12 @@ macro_rules! success {
 #[cfg(test)]
 mod tests {
     use http::StatusCode;
-    use serde::Serialize;
+    use serde::{Deserialize, Serialize};
     use serde_json::{Value, from_slice};
 
     use crate::{IntoResponse, Response, Status};
 
-    #[derive(Debug, PartialEq, Serialize)]
+    #[derive(Debug, PartialEq, Serialize, Deserialize)]
     struct Song {
         title: String,
         album: String,
@@ -98,6 +98,30 @@ mod tests {
             .into_response()
             .expect("serialisation should succeed");
         assert_eq!(http_response.status(), StatusCode::OK);
+    }
+
+    #[test]
+    fn from_response_restores_fields() {
+        let sent = success!(StatusCode::CREATED, sample_data());
+        let http_response =
+            sent.into_response().expect("serialisation should succeed");
+        let received = Response::<Song>::from_response(http_response)
+            .expect("deserialisation should succeed");
+
+        // Must restore the variant, data, and HTTP status
+        assert_eq!(received.jsend_status(), Status::Success);
+        assert_eq!(received.data(), Some(&sample_data()));
+        assert_eq!(received.http_status(), StatusCode::CREATED);
+    }
+
+    #[test]
+    fn from_response_rejects_missing_data() {
+        let body = br#"{"status":"success"}"#.to_vec();
+        let result: Result<Response, _> =
+            Response::from_response(http::Response::new(body));
+
+        // Success response must have a data key
+        assert!(result.is_err());
     }
 
     #[test]

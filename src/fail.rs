@@ -126,6 +126,21 @@ mod tests {
     }
 
     #[test]
+    fn from_response_restores_fields() {
+        let sent: Response =
+            fail!(StatusCode::UNPROCESSABLE_ENTITY, sample_data());
+        let http_response =
+            sent.into_response().expect("serialisation should succeed");
+        let received: Response = Response::from_response(http_response)
+            .expect("deserialisation should succeed");
+
+        // Must restore the variant, data, and HTTP status
+        assert_eq!(received.jsend_status(), Status::Fail);
+        assert_eq!(received.data(), Some(&json!(sample_data())));
+        assert_eq!(received.http_status(), StatusCode::UNPROCESSABLE_ENTITY);
+    }
+
+    #[test]
     fn accessor_returns_its_own_field() {
         let response: Response =
             fail!(StatusCode::UNPROCESSABLE_ENTITY, sample_data());
