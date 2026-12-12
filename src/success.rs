@@ -45,7 +45,7 @@ mod tests {
         Song {
             title: "Touch".into(),
             album: "Random Access Memories".into(),
-            writers: ["Daft Punk".into(), "Julian Casablancas".into()].to_vec(),
+            writers: vec!["Daft Punk".into(), "Julian Casablancas".into()],
             duration: 499,
         }
     }
