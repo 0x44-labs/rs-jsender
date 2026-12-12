@@ -64,7 +64,7 @@ pub enum Response<T = Value> {
         message: String,
         /// A numeric error code, omitted from serialisation when `None`.
         #[serde(skip_serializing_if = "Option::is_none")]
-        code: Option<usize>,
+        code: Option<i64>,
         /// Extra information about the error, omitted from serialisation when
         /// `None`.
         #[serde(skip_serializing_if = "Option::is_none")]
