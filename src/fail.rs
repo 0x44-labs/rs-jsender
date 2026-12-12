@@ -13,12 +13,19 @@ use serde_json::Value;
 /// does not prescribe one, but a **`4xx`** code is typical for a fail
 /// response.
 ///
-/// Pass the key/value pairs describing what went wrong (typically validation
-/// errors keyed by the offending field name) after the HTTP status, building
-/// `data` as a JSON object from each pair. An empty iterator produces
-/// `data: {}`, never omitting the key.
+/// Pass what went wrong (typically validation errors keyed by the offending
+/// field name) after the HTTP status, either as key/value pairs, building
+/// `data` as a JSON object from each pair, or as `data = ...`, supplying the
+/// `data` value directly. An empty iterator of pairs produces `data: {}`,
+/// never omitting the key.
 #[macro_export]
 macro_rules! fail {
+    ($http_status:expr, data = $data:expr $(,)?) => {
+        $crate::Response::Fail {
+            data: ::core::convert::Into::into($data),
+            http_status: $http_status,
+        }
+    };
     ($http_status:expr, $data:expr $(,)?) => {
         $crate::Response::Fail {
             data: $crate::__fail_data($data),
@@ -43,11 +50,20 @@ where
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashMap;
+
     use http::StatusCode;
     use serde::Serialize;
     use serde_json::{Value, from_slice, json};
 
     use crate::{IntoResponse, Response, Status};
+
+    fn sample_data() -> HashMap<&'static str, &'static str> {
+        HashMap::from([
+            ("title", "is required"),
+            ("duration", "must be positive"),
+        ])
+    }
 
     fn to_json<R: IntoResponse + Serialize>(response: R) -> Value {
         let http_response = response
@@ -58,10 +74,8 @@ mod tests {
 
     #[test]
     fn builds_data_object_from_pairs() {
-        let response: Response = fail!(
-            StatusCode::UNPROCESSABLE_ENTITY,
-            [("title", "is required"), ("duration", "must be positive")],
-        );
+        let response: Response =
+            fail!(StatusCode::UNPROCESSABLE_ENTITY, sample_data());
         let body = to_json(response);
 
         // Fail response must report a "fail" status
@@ -92,10 +106,8 @@ mod tests {
 
     #[test]
     fn status_is_fail() {
-        let response: Response = fail!(
-            StatusCode::UNPROCESSABLE_ENTITY,
-            [("title", "is required"), ("duration", "must be positive")],
-        );
+        let response: Response =
+            fail!(StatusCode::UNPROCESSABLE_ENTITY, sample_data());
 
         // JSend status must match the Fail variant
         assert_eq!(response.jsend_status(), Status::Fail);
@@ -103,10 +115,8 @@ mod tests {
 
     #[test]
     fn http_status_carries_through() {
-        let response: Response = fail!(
-            StatusCode::UNPROCESSABLE_ENTITY,
-            [("title", "is required"), ("duration", "must be positive")],
-        );
+        let response: Response =
+            fail!(StatusCode::UNPROCESSABLE_ENTITY, sample_data());
 
         // HTTP status must carry into http::Response
         let http_response = response
@@ -116,20 +126,21 @@ mod tests {
     }
 
     #[test]
-    fn data_holds_constructed_value() {
-        let response: Response = fail!(
-            StatusCode::UNPROCESSABLE_ENTITY,
-            [("title", "is required"), ("duration", "must be positive")],
-        );
+    fn accessor_returns_its_own_field() {
+        let response: Response =
+            fail!(StatusCode::UNPROCESSABLE_ENTITY, sample_data());
 
-        // Variant must hold the data built from the pairs
-        let data = match response {
-            Response::Fail { data, .. } => data,
-            _ => unreachable!(),
-        };
-        assert_eq!(
-            data,
-            json!({"title": "is required", "duration": "must be positive"})
-        );
+        // Must return the data built from the pairs
+        assert_eq!(response.data(), Some(&json!(sample_data())));
+    }
+
+    #[test]
+    fn accessors_return_none_when_absent() {
+        let response: Response =
+            fail!(StatusCode::UNPROCESSABLE_ENTITY, sample_data(),);
+
+        // Fail responses never have a message or code
+        assert_eq!(response.message(), None);
+        assert_eq!(response.code(), None);
     }
 }

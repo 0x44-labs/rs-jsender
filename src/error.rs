@@ -38,9 +38,25 @@ macro_rules! error {
 mod tests {
     use http::StatusCode;
     use serde::Serialize;
-    use serde_json::{Value, from_slice, json};
+    use serde_json::{Value, from_slice};
 
     use crate::{IntoResponse, Response, Status};
+
+    const MESSAGE: &str = "playback service unreachable";
+    const CODE: i64 = 67;
+
+    #[derive(Debug, PartialEq, Serialize)]
+    struct Diagnostics {
+        service: String,
+        trace_id: String,
+    }
+
+    fn sample_data() -> Diagnostics {
+        Diagnostics {
+            service: "playback_api".into(),
+            trace_id: "42736".into(),
+        }
+    }
 
     fn to_json<R: IntoResponse + Serialize>(response: R) -> Value {
         let http_response = response
@@ -50,50 +66,41 @@ mod tests {
     }
 
     #[test]
-    fn requires_only_message() {
-        let response: Response = error!(
+    fn includes_status_and_fields() {
+        let response: Response<Diagnostics> = error!(
             StatusCode::INTERNAL_SERVER_ERROR,
-            "playback service unreachable",
+            MESSAGE,
+            code = CODE,
+            data = sample_data(),
         );
         let body = to_json(response);
 
         // Error response must report an "error" status
         assert_eq!(body["status"], "error");
 
-        // Error response must carry the provided message verbatim
-        assert_eq!(body["message"], "playback service unreachable");
+        // Error response must carry the provided fields verbatim
+        assert_eq!(body["message"], MESSAGE);
+        assert_eq!(body["code"], CODE);
+        assert_eq!(body["data"]["trace_id"], "42736");
+    }
 
-        // Error response must omit optional keys that were not provided
+    #[test]
+    fn omits_absent_code_and_data() {
+        let response: Response =
+            error!(StatusCode::INTERNAL_SERVER_ERROR, MESSAGE);
+        let body = to_json(response);
+
+        // Optional keys that were not provided must be omitted
         assert!(body.get("code").is_none());
         assert!(body.get("data").is_none());
     }
 
     #[test]
-    fn includes_code_when_present() {
-        let response: Response =
-            error!(StatusCode::TOO_MANY_REQUESTS, "rate limited", code = 67);
-
-        // Code must be included in the error response when provided
-        assert_eq!(to_json(response)["code"], 67);
-    }
-
-    #[test]
-    fn includes_data_when_present() {
-        let response: Response = error!(
-            StatusCode::BAD_GATEWAY,
-            "upstream failure",
-            data = json!({"service": "playback_api", "trace_id": "42736"})
-        );
-
-        // Data must be included in the error response when provided
-        assert_eq!(to_json(response)["data"]["trace_id"], "42736");
-    }
-
-    #[test]
     fn status_is_error() {
-        let response: Response = error!(
+        let response: Response<Diagnostics> = error!(
             StatusCode::INTERNAL_SERVER_ERROR,
-            "playback service unreachable",
+            MESSAGE,
+            data = sample_data(),
         );
 
         // JSend status must match the Error variant
@@ -102,9 +109,10 @@ mod tests {
 
     #[test]
     fn http_status_carries_through() {
-        let response: Response = error!(
+        let response: Response<Diagnostics> = error!(
             StatusCode::INTERNAL_SERVER_ERROR,
-            "playback service unreachable",
+            MESSAGE,
+            data = sample_data(),
         );
 
         // HTTP status must carry into http::Response
@@ -115,79 +123,27 @@ mod tests {
     }
 
     #[test]
-    fn message_holds_constructed_value() {
-        let response: Response = error!(
+    fn accessors_return_their_own_field() {
+        let response: Response<Diagnostics> = error!(
             StatusCode::INTERNAL_SERVER_ERROR,
-            "playback service unreachable",
+            MESSAGE,
+            code = CODE,
+            data = sample_data(),
         );
 
-        // Variant must hold the constructed error message
-        let message = match response {
-            Response::Error { message, .. } => message,
-            _ => unreachable!(),
-        };
-        assert_eq!(message, "playback service unreachable");
+        // Must return the values the response was constructed with
+        assert_eq!(response.message().map(String::as_str), Some(MESSAGE));
+        assert_eq!(response.code(), Some(CODE));
+        assert_eq!(response.data(), Some(&sample_data()));
     }
 
     #[test]
-    fn code_holds_constructed_value() {
+    fn accessors_return_none_when_absent() {
         let response: Response =
-            error!(StatusCode::TOO_MANY_REQUESTS, "rate limited", code = 67);
+            error!(StatusCode::INTERNAL_SERVER_ERROR, MESSAGE);
 
-        // Variant must hold the constructed error code
-        let code = match response {
-            Response::Error { code, .. } => code,
-            _ => unreachable!(),
-        };
-        assert_eq!(code, Some(67));
-    }
-
-    #[test]
-    fn code_holds_none_when_absent() {
-        let response: Response = error!(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "playback service unreachable",
-        );
-
-        // Variant must hold None when constructed without a code
-        let code = match response {
-            Response::Error { code, .. } => code,
-            _ => unreachable!(),
-        };
-        assert_eq!(code, None);
-    }
-
-    #[test]
-    fn data_holds_constructed_value() {
-        let response: Response = error!(
-            StatusCode::BAD_GATEWAY,
-            "upstream failure",
-            data = json!({"service": "playback_api", "trace_id": "42736"}),
-        );
-
-        // Variant must hold the data the response was constructed with
-        let data = match response {
-            Response::Error { data, .. } => data,
-            _ => unreachable!(),
-        };
-        assert_eq!(
-            data,
-            Some(json!({"service": "playback_api", "trace_id": "42736"}))
-        );
-    }
-
-    #[test]
-    fn data_holds_none_when_absent() {
-        let response: Response = error!(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "playback service unreachable",
-        );
-
-        // Variant must hold None when constructed without data
-        let data = match response {
-            Response::Error { data, .. } => data,
-            _ => unreachable!(),
-        };
-        assert_eq!(data, None);
+        // Variant must hold None when constructed without code or data
+        assert_eq!(response.code(), None);
+        assert_eq!(response.data(), None);
     }
 }

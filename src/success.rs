@@ -29,9 +29,26 @@ macro_rules! success {
 mod tests {
     use http::StatusCode;
     use serde::Serialize;
-    use serde_json::{Value, from_slice, json};
+    use serde_json::{Value, from_slice};
 
     use crate::{IntoResponse, Response, Status};
+
+    #[derive(Debug, PartialEq, Serialize)]
+    struct Song {
+        title: String,
+        album: String,
+        writers: Vec<String>,
+        duration: u32,
+    }
+
+    fn sample_data() -> Song {
+        Song {
+            title: "Touch".into(),
+            album: "Random Access Memories".into(),
+            writers: ["Daft Punk".into(), "Julian Casablancas".into()].to_vec(),
+            duration: 499,
+        }
+    }
 
     fn to_json<R: IntoResponse + Serialize>(response: R) -> Value {
         let http_response = response
@@ -42,15 +59,7 @@ mod tests {
 
     #[test]
     fn includes_status_and_data() {
-        let response = success!(
-            StatusCode::OK,
-            json!({
-                "title": "Touch",
-                "album": "Random Access Memories",
-                "writers": ["Daft Punk", "Julian Casablancas"],
-                "duration": 499
-            })
-        );
+        let response = success!(StatusCode::OK, sample_data());
         let body = to_json(response);
 
         // Success response must report a "success" status
@@ -74,10 +83,7 @@ mod tests {
 
     #[test]
     fn status_is_success() {
-        let response = success!(
-            StatusCode::OK,
-            json!({"title": "Touch", "album": "Random Access Memories",})
-        );
+        let response = success!(StatusCode::OK, sample_data());
 
         // JSend status must match the Success variant
         assert_eq!(response.jsend_status(), Status::Success);
@@ -85,10 +91,7 @@ mod tests {
 
     #[test]
     fn http_status_carries_through() {
-        let response = success!(
-            StatusCode::OK,
-            json!({"title": "Touch", "album": "Random Access Memories",})
-        );
+        let response = success!(StatusCode::OK, sample_data());
 
         // HTTP status must carry into http::Response
         let http_response = response
@@ -98,32 +101,22 @@ mod tests {
     }
 
     #[test]
-    fn data_holds_constructed_value() {
-        let response = success!(
-            StatusCode::OK,
-            json!({"title": "Touch", "album": "Random Access Memories",})
-        );
+    fn accessor_returns_its_own_field() {
+        let response = success!(StatusCode::OK, sample_data());
 
-        // Variant must hold the data the response was constructed with
-        let data = match response {
-            Response::Success { data, .. } => data,
-            _ => unreachable!(),
-        };
-        assert_eq!(
-            data,
-            Some(json!({"title": "Touch", "album": "Random Access Memories",}))
-        );
+        // Must return the data the response was constructed with
+        assert_eq!(response.data(), Some(&sample_data()));
     }
 
     #[test]
-    fn data_holds_none_when_absent() {
+    fn accessors_return_none_when_absent() {
         let response: Response = success!(StatusCode::NO_CONTENT);
 
         // Variant must hold None when constructed without data
-        let data = match response {
-            Response::Success { data, .. } => data,
-            _ => unreachable!(),
-        };
-        assert_eq!(data, None);
+        assert_eq!(response.data(), None);
+
+        // Success responses never have a message or code
+        assert_eq!(response.message(), None);
+        assert_eq!(response.code(), None);
     }
 }
