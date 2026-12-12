@@ -17,11 +17,14 @@ pub trait IntoResponse {
     /// [JSend specification](https://github.com/omniti-labs/jsend#whither-http)
     /// advises pairing a JSend response body with whatever HTTP status code is
     /// most appropriate to it; this method carries out that pairing.
-    fn into_response(self) -> Result<http::Response<Vec<u8>>, serde_json::Error>
+    ///
+    /// Returns an error if the HTTP status is unknown or the body cannot be
+    /// JSON serialised.
+    fn into_response(self) -> Result<http::Response<Vec<u8>>, ResponseError>
     where
         Self: Serialize + Sized,
     {
-        let status = self.http_status();
+        let status = self.http_status().ok_or(ResponseError::Status)?;
         let body = serde_json::to_vec(&self)?;
 
         Ok(http::Response::builder()
@@ -31,9 +34,9 @@ pub trait IntoResponse {
             .expect("status code and header value are always valid"))
     }
 
-    /// Returns the HTTP status code this response should be served with, as
-    /// given at construction time.
-    fn http_status(&self) -> StatusCode;
+    /// Returns the HTTP status code this response should be served with (given
+    /// at construction time), or `None` if it is not known.
+    fn http_status(&self) -> Option<StatusCode>;
 }
 
 /// A [JSend](https://github.com/omniti-labs/jsend) response body, paired with
@@ -48,18 +51,18 @@ pub enum Response<T = Value> {
         /// The data returned by the call, serialised as `null` when `None`.
         #[serde(deserialize_with = "Option::deserialize")]
         data: Option<T>,
-        /// The HTTP status code this response should be served with.
+        /// The HTTP status code this response should be served with, if known.
         #[serde(skip)]
-        http_status: StatusCode,
+        http_status: Option<StatusCode>,
     },
     /// [JSend fail](https://github.com/omniti-labs/jsend#fail) response.
     Fail {
         /// Details of what went wrong, such as validation errors keyed by
         /// the offending field name.
         data: T,
-        /// The HTTP status code this response should be served with.
+        /// The HTTP status code this response should be served with, if known.
         #[serde(skip)]
-        http_status: StatusCode,
+        http_status: Option<StatusCode>,
     },
     /// [JSend error](https://github.com/omniti-labs/jsend#error) response.
     Error {
@@ -72,9 +75,9 @@ pub enum Response<T = Value> {
         /// `None`.
         #[serde(skip_serializing_if = "Option::is_none")]
         data: Option<T>,
-        /// The HTTP status code this response should be served with.
+        /// The HTTP status code this response should be served with, if known.
         #[serde(skip)]
-        http_status: StatusCode,
+        http_status: Option<StatusCode>,
     },
 }
 
@@ -118,7 +121,7 @@ impl<T> Response<T> {
 }
 
 impl<T: Serialize> IntoResponse for Response<T> {
-    fn http_status(&self) -> StatusCode {
+    fn http_status(&self) -> Option<StatusCode> {
         match self {
             Response::Success { http_status, .. }
             | Response::Fail { http_status, .. }
@@ -143,7 +146,7 @@ impl<T: DeserializeOwned> Response<T> {
             Response::Success { http_status, .. }
             | Response::Fail { http_status, .. }
             | Response::Error { http_status, .. } => {
-                *http_status = response.status()
+                *http_status = Some(response.status())
             }
         }
         Ok(body)
@@ -163,6 +166,40 @@ pub enum Status {
     /// Indicates a [JSend](https://github.com/omniti-labs/jsend#error)
     /// error response.
     Error,
+}
+
+#[derive(Debug)]
+pub enum ResponseError {
+    /// Response HTTP status unknown.
+    Status,
+
+    /// Failed to JSON serialise response body.
+    Serialise(serde_json::Error),
+}
+
+impl std::fmt::Display for ResponseError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let msg = match self {
+            Self::Status => "response HTTP status unknown",
+            Self::Serialise(e) => return core::fmt::Display::fmt(e, f),
+        };
+        f.write_str(msg)
+    }
+}
+
+impl std::error::Error for ResponseError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Serialise(e) => Some(e),
+            _ => None,
+        }
+    }
+}
+
+impl From<serde_json::Error> for ResponseError {
+    fn from(value: serde_json::Error) -> Self {
+        Self::Serialise(value)
+    }
 }
 
 #[doc(hidden)]
