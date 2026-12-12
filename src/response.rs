@@ -40,7 +40,7 @@ pub trait IntoResponse {
 /// the HTTP [StatusCode] it should be served with.
 ///
 /// `T` is the type of `data` in every variant, and defaults to [Value].
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(tag = "status", rename_all = "lowercase")]
 pub enum Response<T = Value> {
     /// [JSend success](https://github.com/omniti-labs/jsend#success) response.
