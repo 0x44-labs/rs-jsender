@@ -8,10 +8,8 @@ use serde_json::Value;
 /// data field is always present.
 ///
 /// The `http_status` argument, always given first, is the HTTP status code
-/// this response will be paired with when passed to
-/// [into_response](crate::IntoResponse::into_response). The specification
-/// does not prescribe one, but a **`4xx`** code is typical for a fail
-/// response.
+/// this response should be delivered with. The specification does not
+/// prescribe one, but a **`4xx`** code is typical for a fail response.
 ///
 /// Pass what went wrong (typically validation errors keyed by the offending
 /// field name) after the HTTP status, either as key/value pairs, building
@@ -23,13 +21,13 @@ macro_rules! fail {
     ($http_status:expr, data = $data:expr $(,)?) => {
         $crate::Response::Fail {
             data: ::core::convert::Into::into($data),
-            http_status: $http_status,
+            http_status: ::core::option::Option::Some($http_status),
         }
     };
     ($http_status:expr, $data:expr $(,)?) => {
         $crate::Response::Fail {
             data: $crate::__fail_data($data),
-            http_status: $http_status,
+            http_status: ::core::option::Option::Some($http_status),
         }
     };
 }
@@ -56,7 +54,7 @@ mod tests {
     use serde::Serialize;
     use serde_json::{Value, from_slice, json};
 
-    use crate::{IntoResponse, Response, Status};
+    use crate::{IntoHttpResponse, Response, Status};
 
     fn sample_data() -> HashMap<&'static str, &'static str> {
         HashMap::from([
@@ -65,9 +63,9 @@ mod tests {
         ])
     }
 
-    fn to_json<R: IntoResponse + Serialize>(response: R) -> Value {
+    fn to_json<R: IntoHttpResponse + Serialize>(response: R) -> Value {
         let http_response = response
-            .into_response()
+            .into_http_response()
             .expect("serialisation should succeed");
         from_slice(http_response.body()).expect("body should be valid JSON")
     }
@@ -120,7 +118,7 @@ mod tests {
 
         // HTTP status must carry into http::Response
         let http_response = response
-            .into_response()
+            .into_http_response()
             .expect("serialisation should succeed");
         assert_eq!(http_response.status(), StatusCode::UNPROCESSABLE_ENTITY);
     }
@@ -129,15 +127,19 @@ mod tests {
     fn from_response_restores_fields() {
         let sent: Response =
             fail!(StatusCode::UNPROCESSABLE_ENTITY, sample_data());
-        let http_response =
-            sent.into_response().expect("serialisation should succeed");
-        let received: Response = Response::from_response(http_response)
+        let http_response = sent
+            .into_http_response()
+            .expect("serialisation should succeed");
+        let received: Response = Response::try_from(http_response)
             .expect("deserialisation should succeed");
 
         // Must restore the variant, data, and HTTP status
         assert_eq!(received.jsend_status(), Status::Fail);
         assert_eq!(received.data(), Some(&json!(sample_data())));
-        assert_eq!(received.http_status(), StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(
+            received.http_status(),
+            Some(StatusCode::UNPROCESSABLE_ENTITY)
+        );
     }
 
     #[test]

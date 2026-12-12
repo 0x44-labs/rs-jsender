@@ -81,4 +81,4 @@ mod success;
 
 #[doc(hidden)]
 pub use crate::fail::__fail_data;
-pub use crate::response::{IntoResponse, Response, Status};
+pub use crate::response::{IntoHttpResponse, Response, Status};

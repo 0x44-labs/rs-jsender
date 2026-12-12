@@ -6,10 +6,8 @@
 /// present. The `code` and `data` fields are optional.
 ///
 /// The `http_status` argument, always given first, is the HTTP status code
-/// this response will be paired with when passed to
-/// [into_response](crate::IntoResponse::into_response). The specification
-/// does not prescribe one, but a **`5xx`** code is typical for an error
-/// response.
+/// this response should be delivered with. The specification does not
+/// prescribe one, but a **`5xx`** code is typical for an error response.
 ///
 /// Pass the `message` after the HTTP status as a meaningful user-readable
 /// message explaining what went wrong. It can be followed by `code = ...`,
@@ -29,7 +27,7 @@ macro_rules! error {
             message: ::core::convert::Into::into($message),
             code: $crate::__opt!($($code)?),
             data: $crate::__opt!($(::core::convert::Into::into($data))?),
-            http_status: $http_status,
+            http_status: ::core::option::Option::Some($http_status),
         }
     };
 }
@@ -40,7 +38,7 @@ mod tests {
     use serde::{Deserialize, Serialize};
     use serde_json::{Value, from_slice};
 
-    use crate::{IntoResponse, Response, Status};
+    use crate::{IntoHttpResponse, Response, Status};
 
     const MESSAGE: &str = "playback service unreachable";
     const CODE: i64 = 67;
@@ -58,9 +56,9 @@ mod tests {
         }
     }
 
-    fn to_json<R: IntoResponse + Serialize>(response: R) -> Value {
+    fn to_json<R: IntoHttpResponse + Serialize>(response: R) -> Value {
         let http_response = response
-            .into_response()
+            .into_http_response()
             .expect("serialisation should succeed");
         from_slice(http_response.body()).expect("body should be valid JSON")
     }
@@ -115,16 +113,20 @@ mod tests {
             code = CODE,
             data = sample_data(),
         );
-        let http_response =
-            sent.into_response().expect("serialisation should succeed");
-        let received = Response::<Diagnostics>::from_response(http_response)
+        let http_response = sent
+            .into_http_response()
+            .expect("serialisation should succeed");
+        let received = Response::<Diagnostics>::try_from(http_response)
             .expect("deserialisation should succeed");
 
         // Must restore the fields and HTTP status
         assert_eq!(received.message().map(String::as_str), Some(MESSAGE));
         assert_eq!(received.code(), Some(CODE));
         assert_eq!(received.data(), Some(&sample_data()));
-        assert_eq!(received.http_status(), StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(
+            received.http_status(),
+            Some(StatusCode::INTERNAL_SERVER_ERROR)
+        );
     }
 
     #[test]
@@ -137,7 +139,7 @@ mod tests {
 
         // HTTP status must carry into http::Response
         let http_response = response
-            .into_response()
+            .into_http_response()
             .expect("serialisation should succeed");
         assert_eq!(http_response.status(), StatusCode::INTERNAL_SERVER_ERROR);
     }
