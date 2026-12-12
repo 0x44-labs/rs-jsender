@@ -52,8 +52,8 @@ pub trait IntoHttpResponse {
     fn http_status(&self) -> Option<StatusCode>;
 }
 
-/// A [JSend](https://github.com/omniti-labs/jsend) response body, paired with
-/// the HTTP [StatusCode] it should be served with.
+/// A JSend response body, paired with the HTTP [StatusCode] it should be
+/// served with.
 ///
 /// `T` is the type of `data` in every variant, and defaults to [Value].
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -146,8 +146,7 @@ impl<T: Serialize> IntoHttpResponse for Response<T> {
 impl<T: DeserializeOwned> TryFrom<http::Response<Vec<u8>>> for Response<T> {
     type Error = ResponseError;
 
-    /// Parses an [http::Response] into a
-    /// [JSend](https://github.com/omniti-labs/jsend) [Response].
+    /// Parses an [http::Response] into a JSend response.
     ///
     /// The JSON body of `value` is deserialised, and `http_status` is taken
     /// from its status code.
@@ -181,6 +180,7 @@ pub enum Status {
     Error,
 }
 
+/// JSend to [http] response serialisation errors.
 #[derive(Debug)]
 pub enum ResponseError {
     /// Response HTTP status unknown.
