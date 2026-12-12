@@ -38,9 +38,10 @@ pub trait IntoResponse {
 
 /// A [JSend](https://github.com/omniti-labs/jsend) response body, paired with
 /// the HTTP [StatusCode] it should be served with.
+///
+/// `T` is the type of `data` in every variant, and defaults to [Value].
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(tag = "status", rename_all = "lowercase")]
-#[serde(bound(deserialize = "T: Deserialize<'de>"))]
 pub enum Response<T = Value> {
     /// [JSend success](https://github.com/omniti-labs/jsend#success) response.
     Success {
@@ -53,9 +54,9 @@ pub enum Response<T = Value> {
     },
     /// [JSend fail](https://github.com/omniti-labs/jsend#fail) response.
     Fail {
-        /// A JSON object describing what went wrong, typically validation
-        /// errors keyed by the offending field name.
-        data: Value,
+        /// Details of what went wrong, such as validation errors keyed by
+        /// the offending field name.
+        data: T,
         /// The HTTP status code this response should be served with.
         #[serde(skip)]
         http_status: StatusCode,
@@ -70,7 +71,7 @@ pub enum Response<T = Value> {
         /// Extra information about the error, omitted from serialisation when
         /// `None`.
         #[serde(skip_serializing_if = "Option::is_none")]
-        data: Option<Value>,
+        data: Option<T>,
         /// The HTTP status code this response should be served with.
         #[serde(skip)]
         http_status: StatusCode,
