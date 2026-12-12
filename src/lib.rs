@@ -2,7 +2,7 @@
 //! # Example
 //! ```
 //! use http::StatusCode;
-//! use jsender::{IntoResponse, Response, Status};
+//! use jsender::{IntoHttpResponse, Response, Status};
 //! use serde::Serialize;
 //!
 //! #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -59,18 +59,22 @@
 //!
 //!     // Response fields are available through accessors
 //!     assert_eq!(success.data(), Some(&song));
-//!     assert_eq!(success.http_status(), StatusCode::OK);
+//!     assert_eq!(success.http_status(), Some(StatusCode::OK));
 //!
 //!     // All HTTP status codes carry through to the http::Response
 //!     let success = success
-//!         .into_response()
+//!         .into_http_response()
 //!         .expect("serialisation should succeed");
 //!     assert_eq!(success.status(), StatusCode::OK);
 //!
-//!     let fail = fail.into_response().expect("serialisation should succeed");
+//!     let fail = fail
+//!         .into_http_response()
+//!         .expect("serialisation should succeed");
 //!     assert_eq!(fail.status(), StatusCode::UNPROCESSABLE_ENTITY);
 //!
-//!     let error = error.into_response().expect("serialisation should succeed");
+//!     let error = error
+//!         .into_http_response()
+//!         .expect("serialisation should succeed");
 //!     assert_eq!(error.status(), StatusCode::SERVICE_UNAVAILABLE);
 //! }
 //! ```
