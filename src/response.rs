@@ -201,7 +201,9 @@ mod tests {
     use serde::{Deserialize, Serialize};
     use serde_json::{Value, from_slice, json};
 
-    use crate::{IntoHttpResponse, Response, Status, error, fail, success};
+    use crate::{
+        IntoHttpResponse, Response, ResponseError, Status, error, fail, success,
+    };
 
     const ERROR_MESSAGE: &str = "playback service unreachable";
     const ERROR_CODE: i64 = 67;
@@ -413,5 +415,18 @@ mod tests {
             received.http_status(),
             Some(StatusCode::INTERNAL_SERVER_ERROR)
         );
+    }
+
+    #[test]
+    fn unknown_http_status_is_rejected() {
+        let response: Response =
+            serde_json::from_str(r#"{"status":"success","data":null}"#)
+                .expect("deserialisation should succeed");
+
+        // A response with no known HTTP status must not be served
+        assert!(matches!(
+            response.into_http_response(),
+            Err(ResponseError::Status)
+        ));
     }
 }
