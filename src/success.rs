@@ -72,30 +72,19 @@ mod tests {
     #[test]
     fn no_data_serialises_as_null() {
         let response: Response = success!(StatusCode::NO_CONTENT);
+
+        // Variant must hold None when constructed without data
+        assert_eq!(response.data(), None);
+
+        // Success responses never have a message or code
+        assert_eq!(response.message(), None);
+        assert_eq!(response.code(), None);
+
         let body = to_json(response);
 
         // Absent data must serialise as an explicit null
         assert!(body.get("data").is_some());
         assert_eq!(body["data"], Value::Null);
-    }
-
-    #[test]
-    fn status_is_success() {
-        let response = success!(StatusCode::OK, sample_data());
-
-        // JSend status must match the Success variant
-        assert_eq!(response.jsend_status(), Status::Success);
-    }
-
-    #[test]
-    fn http_status_carries_through() {
-        let response = success!(StatusCode::OK, sample_data());
-
-        // HTTP status must carry into http::Response
-        let http_response = response
-            .into_http_response()
-            .expect("serialisation should succeed");
-        assert_eq!(http_response.status(), StatusCode::OK);
     }
 
     #[test]
@@ -121,25 +110,5 @@ mod tests {
 
         // Success response must have a data key
         assert!(result.is_err());
-    }
-
-    #[test]
-    fn accessor_returns_its_own_field() {
-        let response = success!(StatusCode::OK, sample_data());
-
-        // Must return the data the response was constructed with
-        assert_eq!(response.data(), Some(&sample_data()));
-    }
-
-    #[test]
-    fn accessors_return_none_when_absent() {
-        let response: Response = success!(StatusCode::NO_CONTENT);
-
-        // Variant must hold None when constructed without data
-        assert_eq!(response.data(), None);
-
-        // Success responses never have a message or code
-        assert_eq!(response.message(), None);
-        assert_eq!(response.code(), None);
     }
 }

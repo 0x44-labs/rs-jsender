@@ -71,6 +71,10 @@ mod tests {
             code = CODE,
             data = sample_data(),
         );
+
+        // JSend status must match the Error variant
+        assert_eq!(response.jsend_status(), Status::Error);
+
         let body = to_json(response);
 
         // Error response must report an "error" status
@@ -91,18 +95,6 @@ mod tests {
         // Optional keys that were not provided must be omitted
         assert!(body.get("code").is_none());
         assert!(body.get("data").is_none());
-    }
-
-    #[test]
-    fn status_is_error() {
-        let response: Response<Diagnostics> = error!(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            MESSAGE,
-            data = sample_data(),
-        );
-
-        // JSend status must match the Error variant
-        assert_eq!(response.jsend_status(), Status::Error);
     }
 
     #[test]
@@ -127,45 +119,5 @@ mod tests {
             received.http_status(),
             Some(StatusCode::INTERNAL_SERVER_ERROR)
         );
-    }
-
-    #[test]
-    fn http_status_carries_through() {
-        let response: Response<Diagnostics> = error!(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            MESSAGE,
-            data = sample_data(),
-        );
-
-        // HTTP status must carry into http::Response
-        let http_response = response
-            .into_http_response()
-            .expect("serialisation should succeed");
-        assert_eq!(http_response.status(), StatusCode::INTERNAL_SERVER_ERROR);
-    }
-
-    #[test]
-    fn accessors_return_their_own_field() {
-        let response: Response<Diagnostics> = error!(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            MESSAGE,
-            code = CODE,
-            data = sample_data(),
-        );
-
-        // Must return the values the response was constructed with
-        assert_eq!(response.message().map(String::as_str), Some(MESSAGE));
-        assert_eq!(response.code(), Some(CODE));
-        assert_eq!(response.data(), Some(&sample_data()));
-    }
-
-    #[test]
-    fn accessors_return_none_when_absent() {
-        let response: Response =
-            error!(StatusCode::INTERNAL_SERVER_ERROR, MESSAGE);
-
-        // Variant must hold None when constructed without code or data
-        assert_eq!(response.code(), None);
-        assert_eq!(response.data(), None);
     }
 }

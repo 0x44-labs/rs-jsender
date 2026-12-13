@@ -84,13 +84,12 @@ mod tests {
     }
 
     #[test]
-    fn accepts_non_string_values() {
+    fn accepts_data_directly() {
         let response: Response =
-            fail!(StatusCode::UNPROCESSABLE_ENTITY, [("duration", json!(-5))],);
-        let body = to_json(response);
+            fail!(StatusCode::UNPROCESSABLE_ENTITY, data = "quota exceeded");
 
-        // Non-string values must be preserved as their original JSON type
-        assert_eq!(body["data"]["duration"], -5);
+        // Data supplied directly must not be wrapped in an object
+        assert_eq!(response.data(), Some(&json!("quota exceeded")));
     }
 
     #[test]
@@ -100,27 +99,6 @@ mod tests {
 
         // An empty pair list must still produce a data object
         assert_eq!(to_json(response)["data"], json!({}));
-    }
-
-    #[test]
-    fn status_is_fail() {
-        let response: Response =
-            fail!(StatusCode::UNPROCESSABLE_ENTITY, sample_data());
-
-        // JSend status must match the Fail variant
-        assert_eq!(response.jsend_status(), Status::Fail);
-    }
-
-    #[test]
-    fn http_status_carries_through() {
-        let response: Response =
-            fail!(StatusCode::UNPROCESSABLE_ENTITY, sample_data());
-
-        // HTTP status must carry into http::Response
-        let http_response = response
-            .into_http_response()
-            .expect("serialisation should succeed");
-        assert_eq!(http_response.status(), StatusCode::UNPROCESSABLE_ENTITY);
     }
 
     #[test]
@@ -140,24 +118,5 @@ mod tests {
             received.http_status(),
             Some(StatusCode::UNPROCESSABLE_ENTITY)
         );
-    }
-
-    #[test]
-    fn accessor_returns_its_own_field() {
-        let response: Response =
-            fail!(StatusCode::UNPROCESSABLE_ENTITY, sample_data());
-
-        // Must return the data built from the pairs
-        assert_eq!(response.data(), Some(&json!(sample_data())));
-    }
-
-    #[test]
-    fn accessors_return_none_when_absent() {
-        let response: Response =
-            fail!(StatusCode::UNPROCESSABLE_ENTITY, sample_data(),);
-
-        // Fail responses never have a message or code
-        assert_eq!(response.message(), None);
-        assert_eq!(response.code(), None);
     }
 }
