@@ -78,9 +78,11 @@
 //!     assert_eq!(error.status(), StatusCode::SERVICE_UNAVAILABLE);
 //! }
 //! ```
+mod errors;
 mod macros;
 mod response;
 
+pub use crate::errors::ResponseError;
 #[doc(hidden)]
 pub use crate::macros::__fail_data;
-pub use crate::response::{IntoHttpResponse, Response, ResponseError, Status};
+pub use crate::response::{IntoHttpResponse, Response, Status};

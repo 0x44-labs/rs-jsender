@@ -2,6 +2,8 @@ use http::{StatusCode, header::CONTENT_TYPE};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::Value;
 
+use crate::errors::ResponseError;
+
 /// Enables a [JSend](https://github.com/omniti-labs/jsend) response body to be
 /// serialised and paired with an HTTP [StatusCode], producing a complete
 /// [http::Response].
@@ -178,41 +180,6 @@ pub enum Status {
     /// Indicates a [JSend](https://github.com/omniti-labs/jsend#error)
     /// error response.
     Error,
-}
-
-/// JSend to [http] response serialisation errors.
-#[derive(Debug)]
-pub enum ResponseError {
-    /// Response HTTP status unknown.
-    Status,
-
-    /// Failed to JSON serialise response body.
-    Serialise(serde_json::Error),
-}
-
-impl std::fmt::Display for ResponseError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let msg = match self {
-            Self::Status => "response HTTP status unknown",
-            Self::Serialise(e) => return core::fmt::Display::fmt(e, f),
-        };
-        f.write_str(msg)
-    }
-}
-
-impl std::error::Error for ResponseError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        match self {
-            Self::Serialise(e) => Some(e),
-            _ => None,
-        }
-    }
-}
-
-impl From<serde_json::Error> for ResponseError {
-    fn from(value: serde_json::Error) -> Self {
-        Self::Serialise(value)
-    }
 }
 
 #[doc(hidden)]
