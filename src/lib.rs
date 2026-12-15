@@ -1,85 +1,88 @@
-//! A Pure Rust implementation of the
-//! [JSend](https://github.com/omniti-labs/jsend) specification for JSON
-//! responses, providing [Success], [Fail], and [Error] types for constructing
-//! each kind of response body. Each response is paired with the
-//! [StatusCode](http::StatusCode) it should be served with, which is applied
-//! when serialising into a [Response](http::Response).
-//!
-//! A **JSend response** is one of three kinds:
-//! - A **success** response means the call completed without error, and always
-//!   always carries a `data` field wrapping whatever the call returns.
-//! - A **fail** response means the call was rejected due to invalid data or
-//!   call conditions, and carries a `data` object describing what went wrong.
-//! - An **error** response means a server-side failure occurred, and always
-//!   carries a `message`, with optional `code` and `data` fields for a numeric
-//!   error code and further details respectively.
-//!
-//! Each type implements [IntoResponse], allowing each response type to be
-//! serialised into an [http::Response] via the
-//! [into_response](IntoResponse::into_response) method.
-//!
+#![doc = include_str!("../README.md")]
 //! # Example
 //! ```
 //! use http::StatusCode;
-//! use jsender::{Error, Fail, IntoResponse, Status, Success};
-//! use serde_json::json;
+//! use jsender::{IntoHttpResponse, Response, Status};
+//! use serde::Serialize;
+//!
+//! #[derive(Debug, Clone, Serialize, PartialEq)]
+//! struct Song {
+//!     title: String,
+//!     album: String,
+//!     writers: Vec<String>,
+//!     duration: u32,
+//! }
+//!
+//! #[derive(Serialize)]
+//! struct Overload {
+//!     service: String,
+//!     active_streams: u32,
+//!     stream_limit: u32,
+//!     retry_after_secs: u64,
+//!     trace_id: String,
+//! }
 //!
 //! fn main() {
-//!     // Success response body paired with a 200 HTTP status
-//!     let success = Success::new(
-//!         Some(json!({
-//!             "title": "Touch",
-//!             "album": "Random Access Memories",
-//!             "writers": ["Daft Punk", "Julian Casablancas"],
-//!             "duration": 499
-//!         })),
-//!         StatusCode::OK,
-//!     );
+//!     // Success response paired with a 200 HTTP status
+//!     let song = Song {
+//!         title: "Touch".into(),
+//!         album: "Random Access Memories".into(),
+//!         writers: vec!["Daft Punk".into(), "Julian Casablancas".into()],
+//!         duration: 499,
+//!     };
+//!     let success = jsender::success!(StatusCode::OK, song.clone());
 //!
-//!     // Fail response body paired with a 422 HTTP status
-//!     let fail = Fail::new(
-//!         [("title", "is required"), ("duration", "must be positive")],
+//!     // Fail response with key/value pairs, paired with a 422 HTTP status
+//!     let fail: Response = jsender::fail!(
 //!         StatusCode::UNPROCESSABLE_ENTITY,
+//!         [("title", "is required"), ("duration", "must be positive")]
 //!     );
 //!
-//!     // Error response body paired with a 500 HTTP status
-//!     let error = Error::new(
-//!         "playback service unreachable",
-//!         None,
-//!         None,
-//!         StatusCode::INTERNAL_SERVER_ERROR,
+//!     // Error response paired with a 503 HTTP status
+//!     let error: Response<Overload> = jsender::error!(
+//!         StatusCode::SERVICE_UNAVAILABLE,
+//!         "playback service overloaded",
+//!         code = 42,
+//!         data = Overload {
+//!             service: "playback_api".into(),
+//!             active_streams: 10_000,
+//!             stream_limit: 10_000,
+//!             retry_after_secs: 30,
+//!             trace_id: "42736".into(),
+//!         },
 //!     );
 //!
-//!     // Each JSend response body status matches its type
-//!     assert_eq!(success.status(), &Status::Success);
-//!     assert_eq!(fail.status(), &Status::Fail);
-//!     assert_eq!(error.status(), &Status::Error);
+//!     // Each response reports the JSend status of its variant
+//!     assert_eq!(success.jsend_status(), Status::Success);
+//!     assert_eq!(fail.jsend_status(), Status::Fail);
+//!     assert_eq!(error.jsend_status(), Status::Error);
 //!
-//!     // Form an http::Response from each JSend response
-//!     let result_1 = success.into_response();
-//!     let result_2 = fail.into_response();
-//!     let result_3 = error.into_response();
-//!
-//!     // All into_response results must be Ok
-//!     assert!(result_1.is_ok());
-//!     assert!(result_2.is_ok());
-//!     assert!(result_3.is_ok());
-//!     let success = result_1.unwrap();
-//!     let fail = result_2.unwrap();
-//!     let error = result_3.unwrap();
+//!     // Response fields are available through accessors
+//!     assert_eq!(success.data(), Some(&song));
+//!     assert_eq!(success.http_status(), Some(StatusCode::OK));
 //!
 //!     // All HTTP status codes carry through to the http::Response
+//!     let success = success
+//!         .into_http_response()
+//!         .expect("serialisation should succeed");
 //!     assert_eq!(success.status(), StatusCode::OK);
+//!
+//!     let fail = fail
+//!         .into_http_response()
+//!         .expect("serialisation should succeed");
 //!     assert_eq!(fail.status(), StatusCode::UNPROCESSABLE_ENTITY);
-//!     assert_eq!(error.status(), StatusCode::INTERNAL_SERVER_ERROR);
+//!
+//!     let error = error
+//!         .into_http_response()
+//!         .expect("serialisation should succeed");
+//!     assert_eq!(error.status(), StatusCode::SERVICE_UNAVAILABLE);
 //! }
 //! ```
-mod error;
-mod fail;
+mod errors;
+mod macros;
 mod response;
-mod success;
 
-pub use crate::error::Error;
-pub use crate::fail::Fail;
-pub use crate::response::{IntoResponse, Status};
-pub use crate::success::Success;
+pub use crate::errors::ResponseError;
+#[doc(hidden)]
+pub use crate::macros::__fail_data;
+pub use crate::response::{IntoHttpResponse, Response, Status};
